@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html ng-app="crisisApp">
+<head>
+    <meta charset="utf-8">
+    <title>Crisis Management - Main Dashboard</title>
+
+    <!-- AngularJS -->
+    <script src="https://ajax.googleapis.com/ajax/libs/angularjs/1.8.2/angular.min.js"></script>
+
+    <!-- Chart.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+
+    <!-- ArcGIS JS API -->
+    <link rel="stylesheet" href="https://js.arcgis.com/4.29/esri/themes/light/main.css" />
+    <script src="https://js.arcgis.com/4.29/"></script>
+
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+
+    <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body ng-controller="MainController">
+
+<!-- ══════════════ HEADER ══════════════ -->
+<div class="header">
+    <div class="title">
+        <img src="icons/tenaga-nasional.png" alt="TNB Icon">
+        Main Dashboard
+    </div>
+
+    <!-- AWS Status Badges -->
+    <div class="aws-header-badges">
+        <div class="aws-badge" title="AWS IoT Core">
+            <span class="aws-dot green"></span> IoT Core
+        </div>
+        <div class="aws-badge" title="Amazon S3">
+            <span class="aws-dot green"></span> S3
+        </div>
+        <div class="aws-badge" title="AWS Lambda">
+            <span class="aws-dot green"></span> Lambda
+        </div>
+        <div class="aws-badge" title="Amazon SageMaker">
+            <span class="aws-dot yellow"></span> SageMaker
+        </div>
+        <div class="aws-badge bedrock" title="Amazon Bedrock - Gen AI">
+            <i class="fas fa-robot" style="font-size:10px;"></i> Bedrock AI
+        </div>
+    </div>
+
+    <div class="user-info">
+        <i class="fas fa-bell"></i>
+        <!-- AI toggle button in header -->
+        <button class="btn-ai-header" ng-click="toggleAIPanel()" ng-class="{'active': showAIPanel}" title="Open AI Assistant">
+            <i class="fas fa-robot"></i> AI Assistant
+        </button>
+        <div class="user-text">
+            <strong>VDR04204</strong>
+            <p>Admin</p>
+        </div>
+    </div>
+</div>
+
+<!-- ══════════════ LAYOUT ══════════════ -->
+<div class="container">
+
+    <!-- Sidebar -->
+    <div class="sidebar">
+        <div class="top-icons">
+            <i class="fas fa-home active"        title="Home"></i>
+            <i class="fas fa-th"                 title="Dashboard"></i>
+            <i class="fas fa-clipboard"          title="Checklist"></i>
+            <i class="fas fa-users"              title="Users"></i>
+            <i class="fas fa-file-alt"           title="Reports"></i>
+            <i class="fas fa-info-circle"        title="Information"></i>
+            <i class="fas fa-cloud-sun"          title="Weather"></i>
+            <i class="fas fa-robot ai-sidebar-icon" title="AI Assistant" ng-click="toggleAIPanel()" ng-class="{'active': showAIPanel}"></i>
+        </div>
+        <div class="bottom-icons">
+            <i class="fas fa-sign-out-alt"       title="Logout"></i>
+            <i class="fas fa-bars"               title="Menu"></i>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="main">
+
+        <!-- ── Filter Bar ── -->
+        <div class="filter-bar">
+            <div class="filter-row">
+
+                <!-- State pill -->
+                <div class="filter-pill" style="position: relative;">
+                    <div class="pill-tags-wrap">
+                        <span class="pill-tag" ng-if="selectedStates.length === 0">
+                            {{selectedStateLabel}}
+                            <span class="remove" ng-click="clearState($event)">×</span>
+                        </span>
+                        <span class="pill-tag" ng-if="isAllStatesSelected()">
+                            All States
+                            <span class="remove" ng-click="clearState($event)">×</span>
+                        </span>
+                        <span class="pill-tag"
+                            ng-if="!isAllStatesSelected() && selectedStates.length > 0"
+                            ng-repeat="s in selectedStates track by $index">
+                            <span ng-bind="s"></span>
+                            <span class="remove" ng-click="removeState(s, $event)">×</span>
+                        </span>
+                    </div>
+                    <span class="dropdown-arrow" ng-click="toggleDropdown('state', $event)">▾</span>
+                    <div class="custom-dropdown" ng-show="dropdowns.state">
+                        <div class="dropdown-search">
+                            <input type="text" ng-model="stateSearch" placeholder="Search state..." />
+                        </div>
+                        <div class="dropdown-item" ng-click="selectAllStates()">
+                            <input type="checkbox" ng-checked="isAllStatesSelected()" /> All States
+                        </div>
+                        <div class="dropdown-item"
+                            ng-repeat="s in statesData | filter:{name: stateSearch}"
+                            ng-click="toggleState(s, $event)">
+                            <input type="checkbox" ng-checked="isStateSelected(s.name)" /> {{s.name}}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- District pill -->
+                <div class="filter-pill">
+                    <span class="pill-tag">
+                        {{selectedDistrictLabel}} <span class="remove" ng-click="clearDistrict($event)">×</span>
+                    </span>
+                    <select ng-model="selectedDistrict" ng-change="onDistrictChange()">
+                        <option value="All Districts">All Districts</option>
+                        <option ng-repeat="d in districts track by $index" value="{{d}}">{{d}}</option>
+                    </select>
+                </div>
+
+                <button class="btn-submit" ng-click="submit()">Submit</button>
+                <button class="btn-clear"  ng-click="clear()">Clear</button>
+
+                <div class="upload-section">
+                    <button class="upload-btn" ng-click="uploadData()">
+                        <i class="fas fa-upload"></i> Upload data
+                    </button>
+                    <button class="btn-ai-insight" ng-click="getQuickInsight()">
+                        <i class="fas fa-robot"></i> AI Insight
+                    </button>
+                    <span class="last-updated">Last Updated: {{lastUpdated}}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- ── AWS Services Bar ── -->
+        <div class="aws-info-bar">
+            <div class="aws-info-label">
+                <i class="fab fa-aws" style="color:#FF9900;font-size:14px;"></i>
+                <span>AWS Cloud Services</span>
+            </div>
+            <div class="aws-service-chip s3"><i class="fas fa-database"></i> S3 Bucket <span class="chip-status">Active</span></div>
+            <div class="aws-service-chip iot"><i class="fas fa-wifi"></i> IoT Core <span class="chip-status">392 devices</span></div>
+            <div class="aws-service-chip lambda"><i class="fas fa-bolt"></i> Lambda <span class="chip-status">12 functions</span></div>
+            <div class="aws-service-chip sagemaker"><i class="fas fa-brain"></i> SageMaker <span class="chip-status">Model live</span></div>
+            <div class="aws-service-chip bedrock"><i class="fas fa-robot"></i> Bedrock <span class="chip-status">Claude 3</span></div>
+            <div class="aws-service-chip quicksight"><i class="fas fa-chart-bar"></i> QuickSight <span class="chip-status">3 dashboards</span></div>
+        </div>
+
+        <!-- ── Content Row ── -->
+        <div class="content-row">
+
+            <!-- ════ LEFT PANEL ════ -->
+            <div class="left-panel">
+
+                <!-- Summary Cards -->
+                <div class="summary-cards">
+
+                    <div class="summary-card risk">
+                        <div class="sc-title">Substation Risk Assessment</div>
+                        <div class="sc-values">
+                            <div class="sc-val"><span class="num red">943</span><span class="lbl">High</span></div>
+                            <div class="sc-val"><span class="num grey">597</span><span class="lbl">Medium</span></div>
+                            <div class="sc-val"><span class="num grey">28,588</span><span class="lbl">Low</span></div>
+                        </div>
+                        <div class="ai-prediction-badge">
+                            <i class="fas fa-robot"></i> AI: Risk ↑ 12% in 6h
+                        </div>
+                    </div>
+
+                    <div class="summary-card mitigation">
+                        <div class="sc-title">Substation Mitigation Status</div>
+                        <div class="sc-values">
+                            <div class="sc-val"><span class="num red">29,352</span><span class="lbl">No</span></div>
+                            <div class="sc-val"><span class="num grey">406</span><span class="lbl">Yes</span></div>
+                        </div>
+                        <div class="ai-prediction-badge warning">
+                            <i class="fas fa-robot"></i> AI: 127 actions due
+                        </div>
+                    </div>
+
+                    <div class="summary-card water">
+                        <div class="sc-title">Water Level Station Risk Status</div>
+                        <div class="sc-values">
+                            <div class="sc-val"><span class="num red">1</span><span class="lbl">Danger</span></div>
+                            <div class="sc-val"><span class="num grey">2</span><span class="lbl">Warning</span></div>
+                            <div class="sc-val"><span class="num grey">5</span><span class="lbl">Alert</span></div>
+                        </div>
+                        <div class="ai-prediction-badge danger">
+                            <i class="fas fa-robot"></i> AI: Flood risk HIGH
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ── Charts Row ── -->
+                <div class="charts-row">
+
+                    <div class="chart-box">
+                        <div class="chart-title">
+                            <img src="icons/Colored_Boxes.jpg" alt="colored icons">
+                            Substation Risk by Water Level Station Status
+                        </div>
+                        <div ng-repeat="row in timeRows" class="hbar-row">
+                            <span class="hbar-label">{{row.time}}</span>
+                            <div class="hbar-track">
+                                <div class="hbar-seg normal" style="flex: {{row.normal}}">{{row.normal}}</div>
+                                <div class="hbar-seg low"    style="flex: {{row.low}}"></div>
+                                <div class="hbar-seg medium" style="flex: {{row.medium}}"></div>
+                                <div class="hbar-seg high"   style="flex: {{row.high}}"></div>
+                            </div>
+                        </div>
+                        <div class="chart-legend">
+                            <div class="legend-item"><span class="legend-dot" style="background:#43a047"></span> Normal</div>
+                            <div class="legend-item"><span class="legend-dot" style="background:#fdd835"></span> Low Risk</div>
+                            <div class="legend-item"><span class="legend-dot" style="background:#fb8c00"></span> Medium Risk</div>
+                            <div class="legend-item"><span class="legend-dot" style="background:#e53935"></span> High Risk</div>
+                        </div>
+                    </div>
+
+                    <div class="chart-box">
+                        <div class="chart-title">
+                            <img src="icons/Colored_Boxes.jpg" alt="colored icons">
+                            Substation Risk by Type
+                        </div>
+                        <div class="donut-wrap">
+                            <div class="donut-svg-container">
+                                <svg viewBox="0 0 36 36">
+                                    <circle cx="18" cy="18" r="15.9" fill="none" stroke="#e0e0e0" stroke-width="3.5"/>
+                                    <circle cx="18" cy="18" r="15.9" fill="none" stroke="#e53935" stroke-width="3.5" stroke-dasharray="98.4 1.6" stroke-dashoffset="0"/>
+                                    <circle cx="18" cy="18" r="15.9" fill="none" stroke="#fdd835" stroke-width="3.5" stroke-dasharray="0.6 99.4" stroke-dashoffset="-98.4"/>
+                                    <circle cx="18" cy="18" r="15.9" fill="none" stroke="#43a047" stroke-width="3.5" stroke-dasharray="1 99" stroke-dashoffset="-99"/>
+                                </svg>
+                                <div class="donut-center-label">1540</div>
+                            </div>
+                            <div class="donut-stats">
+                                <div class="d-stat"><div class="d-num">1516</div><div class="d-lbl"><span class="d-dot" style="background:#e53935"></span> PE</div></div>
+                                <div class="d-stat"><div class="d-num">9</div><div class="d-lbl"><span class="d-dot" style="background:#fdd835"></span> PMU</div></div>
+                                <div class="d-stat"><div class="d-num">15</div><div class="d-lbl"><span class="d-dot" style="background:#43a047"></span> PPU/SSU</div></div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- Water Level Chart -->
+                <div class="chart-box">
+                    <div class="chart-title">
+                        <img src="icons/water_level_status.png" alt="colored icons">
+                        Water Level Station Status
+                    </div>
+                    <div class="chart-legend-bar" style="margin-bottom:8px;">
+                        <div class="legend-item"><span class="legend-dot" style="background:#26a69a"></span> Normal</div>
+                        <div class="legend-item"><span class="legend-dot" style="background:#fdd835"></span> Alert</div>
+                        <div class="legend-item"><span class="legend-dot" style="background:#fb8c00"></span> Warning</div>
+                        <div class="legend-item"><span class="legend-dot" style="background:#e53935"></span> Danger</div>
+                    </div>
+                    <div class="wl-canvas-wrap">
+                        <canvas id="wlChart"></canvas>
+                    </div>
+                </div>
+
+            </div><!-- /left-panel -->
+
+            <!-- ════ RIGHT PANEL ════ -->
+            <div class="right-panel">
+
+                <!-- ArcGIS Map -->
+                <div id="map" ng-class="{'map-shrunk': showAIPanel}"></div>
+
+                <!-- ════ GEN AI ASSISTANT PANEL ════ -->
+                <div class="ai-panel" ng-show="showAIPanel">
+                    <div class="ai-panel-header">
+                        <div class="ai-panel-title">
+                            <i class="fas fa-robot" style="color:#FF9900;"></i>
+                            <span>Crisis AI Assistant</span>
+                            <span class="ai-powered-by">
+                                <i class="fab fa-aws" style="color:#FF9900;font-size:10px;"></i>
+                                AWS Bedrock
+                            </span>
+                        </div>
+                        <div class="ai-panel-actions">
+                            <button class="ai-btn-icon" ng-click="clearChat()" title="Clear chat"><i class="fas fa-trash-alt"></i></button>
+                            <button class="ai-btn-icon" ng-click="toggleAIPanel()" title="Close"><i class="fas fa-times"></i></button>
+                        </div>
+                    </div>
+
+                    <!-- Quick Prompt Chips -->
+                    <div class="ai-quick-chips">
+                        <button class="ai-chip" ng-click="sendQuickPrompt('Summarize current flood risk status across all regions')"><i class="fas fa-water"></i> Flood Summary</button>
+                        <button class="ai-chip" ng-click="sendQuickPrompt('Which substations need urgent mitigation action right now?')"><i class="fas fa-bolt"></i> Urgent Actions</button>
+                        <button class="ai-chip" ng-click="sendQuickPrompt('Predict the risk level for the next 6 hours based on the current water levels and trends')"><i class="fas fa-chart-line"></i> 6h Forecast</button>
+                        <button class="ai-chip" ng-click="sendQuickPrompt('Generate a brief crisis management status report for today including key risks and recommended actions')"><i class="fas fa-file-alt"></i> Status Report</button>
+                    </div>
+
+                    <!-- Chat Messages -->
+                    <div class="ai-chat-messages" id="aiChatMessages">
+
+                        <div class="ai-msg assistant" ng-if="chatMessages.length === 0">
+                            <div class="ai-msg-avatar"><i class="fas fa-robot"></i></div>
+                            <div class="ai-msg-bubble">
+                                <p>👋 I'm your <strong>Crisis AI Assistant</strong>, running on <strong>AWS Bedrock</strong>.</p>
+                                <p style="margin-top:5px;">I can help analyze flood &amp; risk data, forecast trends, recommend mitigation actions, and generate reports. Try the quick chips above or type your question below.</p>
+                            </div>
+                        </div>
+
+                        <div class="ai-msg" ng-repeat="msg in chatMessages track by $index"
+                             ng-class="msg.role === 'user' ? 'user' : 'assistant'">
+                            <div class="ai-msg-avatar" ng-if="msg.role === 'assistant'"><i class="fas fa-robot"></i></div>
+                            <div class="ai-msg-bubble" ng-bind-html="msg.displayContent"></div>
+                            <div class="ai-msg-avatar user-avatar" ng-if="msg.role === 'user'"><i class="fas fa-user"></i></div>
+                        </div>
+
+                        <div class="ai-msg assistant" ng-if="aiTyping">
+                            <div class="ai-msg-avatar"><i class="fas fa-robot"></i></div>
+                            <div class="ai-msg-bubble typing-indicator">
+                                <span></span><span></span><span></span>
+                            </div>
+                        </div>
+
+                    </div>
+
+                    <!-- Input -->
+                    <div class="ai-input-area">
+                        <div class="ai-input-wrap">
+                            <textarea class="ai-input"
+                                ng-model="aiUserInput"
+                                placeholder="Ask about flood risk, substations, mitigation..."
+                                ng-keydown="onAIKeydown($event)"
+                                rows="1"></textarea>
+                            <button class="ai-send-btn" ng-click="sendAIMessage()" ng-disabled="aiTyping || !aiUserInput.trim()">
+                                <i class="fas fa-paper-plane"></i>
+                            </button>
+                        </div>
+                        <div class="ai-input-footer">
+                            <span><i class="fas fa-lock" style="font-size:9px;"></i> AWS IAM Secured</span>
+                            <span>Claude 3 Sonnet · Bedrock</span>
+                        </div>
+                    </div>
+                </div><!-- /ai-panel -->
+
+            </div><!-- /right-panel -->
+
+        </div><!-- /content-row -->
+
+    </div><!-- /main -->
+</div><!-- /container -->
+
+<script src="js/app.js"></script>
+
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+    var ctx = document.getElementById("wlChart").getContext("2d");
+    new Chart(ctx, {
+        type: "bar",
+        data: {
+            labels: ["9 pm", "10 pm", "11 pm", "12 am"],
+            datasets: [
+                { label: "Normal",  data: [384, 380, 384, 384], backgroundColor: "#26a69a", barPercentage: 0.6 },
+                { label: "Alert",   data: [5, 3, 4, 4],         backgroundColor: "#fdd835", barPercentage: 0.6 },
+                { label: "Warning", data: [2, 2, 2, 2],         backgroundColor: "#fb8c00", barPercentage: 0.6 },
+                { label: "Danger",  data: [1, 1, 1, 1],         backgroundColor: "#e53935", barPercentage: 0.6 }
+            ]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                x: { grid: { display: false }, ticks: { font: { size: 10 } } },
+                y: { beginAtZero: true, max: 420, ticks: { stepSize: 48, font: { size: 9 } }, grid: { color: "#f0f0f0" } }
+            }
+        }
+    });
+});
+</script>
+
+</body>
+</html>
